@@ -139,7 +139,7 @@ def extract(data):
     except AmbiguousPanel:raise
     except OCRFailure as error:modern=None;modern_error=error
     if modern is not None and not modern.get('_warnings') and all(key in modern for key in ('packs','money','coins','shiny')):return modern
-    from image_scan import extract_image_stats
+    from image_scan import extract_image_stats, straighten_monitor_photo
     scanned=extract_image_stats(original)
     if scanned is not None:
         if modern is not None:
@@ -155,7 +155,7 @@ def extract(data):
             return modern
         scanned.setdefault('_warnings',[]).append('Whole-image fallback used; username was not confidently confirmed. Previous Discord-linked name retained.')
         return scanned
-    if modern is not None:return modern
+    if modern is not None and any(key in modern for key in ALIASES):return modern
     gray=ImageOps.grayscale(original)
     variants=[original, original.resize((original.width*2,original.height*2)), ImageEnhance.Contrast(gray).enhance(2), gray.resize((gray.width*2,gray.height*2))]
     found=defaultdict(list)
@@ -163,14 +163,30 @@ def extract(data):
         read_variant(variant,found)
     try:
         result=resolve(found)
-        if not result.get('_warnings'):return result
+        if not result.get('_warnings'):
+            if modern and 'username' in modern:
+                result['username'] = modern['username']
+            return result
     except OCRFailure:
         pass
     # Only try panel processing if the existing full-image path fails.
     for region in panel_regions(original):
         for variant in panel_variants(region):
             read_variant(variant,found,psm=6)
-    return resolve(found)
+    try:
+        result = resolve(found)
+    except OCRFailure:
+        straightened = straighten_monitor_photo(original)
+        result = extract_image_stats(straightened) if straightened is not None else None
+        if result is None:
+            raise
+        warnings = result.setdefault('_warnings', [])
+        warnings.append('Stats recovered after automatically straightening the photo.')
+        if not modern or 'username' not in modern:
+            warnings.append('Username was not confidently confirmed. Previous Discord-linked name retained.')
+    if modern and 'username' in modern:
+        result['username'] = modern['username']
+    return result
 
 if __name__=='__main__':
     import sys,json

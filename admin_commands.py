@@ -36,20 +36,29 @@ def parse_score(category, text):
         return int(value)
 
 
+def check_moderator(interaction, guild_id, role_ids):
+    if interaction.guild_id != guild_id:
+        raise app_commands.CheckFailure('Use this command in the configured server.')
+    if isinstance(role_ids, int):
+        role_ids = {role_ids} if role_ids else set()
+    if role_ids:
+        member_roles = {role.id for role in getattr(interaction.user, 'roles', ())}
+        if not (role_ids - {guild_id}) & member_roles:
+            raise app_commands.CheckFailure('You need one of the configured leaderboard moderator roles.')
+    elif not interaction.permissions.manage_guild:
+        raise app_commands.MissingPermissions(['manage_guild'])
+
+
 def register_admin(bot, store, guild_id, categories, display, role_id=0, audit_channel=None, queue_status=None):
     async def authorized(interaction):
-        if interaction.guild_id != guild_id:
-            raise app_commands.CheckFailure('Use this command in the configured server.')
-        if role_id:
-            if role_id == guild_id or not any(role.id == role_id for role in getattr(interaction.user, 'roles', ())):
-                raise app_commands.CheckFailure('You need the configured leaderboard moderator role.')
-        elif not interaction.permissions.manage_guild:
-            raise app_commands.MissingPermissions(['manage_guild'])
+        active_guild = guild_id() if callable(guild_id) else guild_id
+        active_roles = role_id() if callable(role_id) else role_id
+        check_moderator(interaction, active_guild, active_roles)
         return True
 
     async def refresh(interaction, summary):
         # The database save is already committed; retry failed audit delivery separately.
-        if audit_channel is not None:
+        if audit_channel is not None and getattr(audit_channel, 'channel_id', True):
             try:
                 await audit_channel.flush()
                 if store.pending_admin_audits(1):
@@ -118,7 +127,7 @@ def register_admin(bot, store, guild_id, categories, display, role_id=0, audit_c
         if isinstance(error, app_commands.MissingPermissions):
             text = 'You need Manage Server permission to use this command.'
         elif isinstance(error, app_commands.CheckFailure):
-            text = 'You need the configured leaderboard moderator role in this server.' if role_id else 'Use this command in the configured server with Manage Server permission.'
+            text = str(error)
         else:
             logging.error('Admin command failed', exc_info=(type(error), error, error.__traceback__))
             text = 'The command encountered an error. Check /rank before retrying; the change may already be saved. Ask the maintainer to check the logs.'
