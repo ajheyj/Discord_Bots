@@ -61,3 +61,63 @@ class ThreadTests(unittest.IsolatedAsyncioTestCase):
         await self.audit.submission_thread(self.channel,'successful')
         self.success.edit.assert_awaited_once_with(name='Complete reads')
         self.channel.create_thread.assert_awaited_once()
+
+
+class OperatorMirrorTests(unittest.IsolatedAsyncioTestCase):
+    async def test_copies_are_private_and_independently_tracked(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = Store(Path(root) / 'db')
+            self.addCleanup(store.db.close)
+            channel = Mock(spec=discord.TextChannel)
+            channel.id = 500
+            channel.guild = SimpleNamespace(id=200, default_role=object(), filesize_limit=1_000_000)
+            channel.permissions_for.return_value = SimpleNamespace(view_channel=True)
+            threads = {}
+
+            async def create_thread(*, name, **kwargs):
+                thread = Mock(spec=discord.Thread)
+                thread.id = 600 + len(threads)
+                thread.name, thread.parent_id, thread.guild = name, channel.id, channel.guild
+                thread.archived = False
+                thread.send = AsyncMock(return_value=SimpleNamespace(id=700 + len(threads)))
+                threads[thread.id] = thread
+                return thread
+
+            async def fetch_channel(channel_id):
+                return channel if channel_id == channel.id else threads[channel_id]
+
+            channel.create_thread = AsyncMock(side_effect=create_thread)
+            bot = SimpleNamespace(fetch_channel=AsyncMock(side_effect=fetch_channel),
+                                  get_guild=lambda guild_id: SimpleNamespace(name='Example Guild'))
+            mirror = AuditChannel(bot, store, 100, channel.id, {'packs': ('Packs', 0)},
+                                  lambda _, value: str(value), operator_guild_id=200)
+            store.record(1, 7, 'Player', 'url', {'packs': 1, 'money': 2, 'coins': 3, 'shiny': 4})
+            store.record(2, 7, 'Player', 'url', {'packs': 2})
+            store.record(3, 7, 'Player', 'url', error='Unreadable')
+            store.admin_change(9, 7, 'Correction', 'packs', 5)
+            await mirror.flush()
+            channel.create_thread.assert_not_awaited()
+
+            store.save_guild_setup(100, 101, 102, 103, 0, mirror_audit=True)
+            with self.assertRaises(ValueError):
+                await mirror.flush()
+            channel.create_thread.assert_not_awaited()
+
+            channel.permissions_for.return_value.view_channel = False
+            await mirror.flush()
+            by_name = {thread.name: thread for thread in threads.values()}
+            self.assertEqual(set(by_name), {
+                'Example Guild Success Reads', 'Example Guild Partial Reads',
+                'Example Guild Failed Reads', 'Example Guild Audit Events',
+            })
+            self.assertTrue(all(thread.send.await_count == 1 for thread in threads.values()))
+            self.assertEqual(len(store.pending_admin_audits()), 1)
+            self.assertEqual(store.db.execute(
+                'SELECT COUNT(*) FROM submission_results WHERE delivered_message IS NULL'
+            ).fetchone()[0], 3)
+
+            await mirror.flush()
+            self.assertTrue(all(thread.send.await_count == 1 for thread in threads.values()))
+            store.record(2, 7, 'Player', 'url', {'packs': 3})
+            await mirror.flush()
+            self.assertEqual(by_name['Example Guild Partial Reads'].send.await_count, 2)
