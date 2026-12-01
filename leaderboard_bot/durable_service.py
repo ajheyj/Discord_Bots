@@ -55,6 +55,12 @@ class DurablePipeline:
         for row in self.jobs.rows("SELECT * FROM queue_jobs WHERE state IN ('done','failed') AND reserved>0"):
             report=self.store.db.execute('SELECT delivered_message FROM submission_results WHERE message=?',(row['message'],)).fetchone()
             delivered=not self.audit_enabled or bool(report and report[0])
+            operator_channel = getattr(self.bot, 'operator_audit_channel_id', 0)
+            if delivered and operator_channel and self.store.operator_audit_enabled():
+                delivered = bool(self.store.db.execute("""SELECT 1 FROM submission_results r
+                    JOIN operator_audit_delivery d ON d.event=r.message AND d.payload=r.payload
+                    WHERE r.message=? AND d.channel=? AND d.kind='result'""",
+                    (row['message'], str(operator_channel))).fetchone())
             if (row['state']=='done' and delivered) or evict_failed or (row['finished'] is not None and row['finished']<=cutoff):
                 self.spool.delete(row['message']);self.jobs.release_files(row['message'])
         # The configured spool is dedicated to this bot. Recover orphan files left by a DB restore.
@@ -195,6 +201,7 @@ class DurablePipeline:
             finally:self.ocr_message=None
 
     async def notify(self,row):
+        from player_language import stored_language
         from submission_results import result_embed
         current=self.jobs.get(row['message'])
         if current['state']!=row['state'] or current['error']!=row['error']:return
@@ -206,7 +213,7 @@ class DurablePipeline:
             self.jobs.notified(row['message']);return
         try:
             user=await self.bot.fetch_user(int(row['user']))
-            await user.send(embed=result_embed(payload,row['url']),allowed_mentions=discord.AllowedMentions.none())
+            await user.send(embed=result_embed(payload,row['url'],locale=stored_language(self.store,row['user'])),allowed_mentions=discord.AllowedMentions.none())
         except discord.Forbidden:
             if self.store.result(row['message'])!=payload:return
             # A blocked DM is permanent; /submission-result remains available privately.

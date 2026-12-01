@@ -42,7 +42,7 @@ class SubmissionReplay:
         # A reader change permits one new automatic review, not every restart.
         root=Path(__file__).parent
         digest=hashlib.sha256()
-        for name in ('ocr.py','player_panel.py','image_scan.py','durable_service.py','durable_jobs.py'):
+        for name in ('ocr.py','player_panel.py','image_scan.py','stat_icons.py','stat_icon_features.json','durable_service.py','durable_jobs.py'):
             path=root/name
             if path.exists():digest.update(path.read_bytes())
         self.reader_revision=digest.hexdigest()
@@ -92,9 +92,20 @@ class SubmissionReplay:
         return accepted
 
     async def private_notice(self,msg,text,result=False):
+        from player_language import normalize, stored_language, translate
+        from submission_results import result_embed
+        locale = stored_language(self.store, msg.author.id)
         status=None
         try:
-            await msg.author.send(text,allowed_mentions=discord.AllowedMentions.none());status='sent'
+            if normalize(locale) == 'en':
+                await msg.author.send(text, allowed_mentions=discord.AllowedMentions.none())
+            elif result:
+                payload = self.store.result(msg.id)
+                await msg.author.send(embed=result_embed(payload, msg.jump_url, locale=locale),
+                                      allowed_mentions=discord.AllowedMentions.none())
+            else:
+                await msg.author.send(translate(locale, 'queued'), allowed_mentions=discord.AllowedMentions.none())
+            status='sent'
         except discord.Forbidden:
             status='blocked';logging.info('DM blocked for submission %s; private /submission-result is available.',msg.id)
         except discord.HTTPException:logging.warning('Private notice could not be delivered for %s.',msg.id)

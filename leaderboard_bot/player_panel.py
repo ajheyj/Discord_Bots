@@ -11,28 +11,52 @@ ALIASES = {'packs': ('Packs Opened',), 'money': ('Money Earned',),
            'coins': ('Grade Coins Collected',), 'shiny': ('Shiny Cards Collected',),
            'playtime': ('Total Playtime',)}
 
+PANEL_TITLES = (
+    'Player Stats', 'Statistiques du joueur', 'Stats de joueur', 'Spielerstatistiken',
+    'Estadísticas de jugador', 'Estadísticas del jugador', 'Statistik Pemain',
+    'Statistiche giocatore', 'Statystyki gracza', 'Estatísticas do jogador',
+    'Статистика игрока', 'إحصائيات اللاعب', 'プレイヤーの統計データ',
+    '플레이어 통계', 'สถิติผู้เล่น', '玩家數據', '玩家数据',
+)
+
+
+def title_matches(text):
+    normalized = ''.join(c for c in unicodedata.normalize('NFKD', text.casefold()) if c.isalpha())
+    return any(SequenceMatcher(None, normalized, title).ratio() >= .9
+               for title in NORMALIZED_TITLES)
+
+
+NORMALIZED_TITLES = tuple(
+    ''.join(c for c in unicodedata.normalize('NFKD', title.casefold()) if c.isalpha())
+    for title in PANEL_TITLES
+)
+
+
 def clean(text):
     return re.sub('[^a-z]', '', text.lower())
 
-def readings(image,min_conf=65):
+STANDARD_PASSES = ((100, 2), (140, 2), (140, 4))
+
+
+def readings(image,min_conf=65, *, lang=None, passes=STANDARD_PASSES):
     rgb = np.asarray(image)
-    for threshold, scale in ((100, 2), (140, 2), (140, 4)):
+    for threshold, scale in passes:
         mask = 255-cv2.inRange(rgb,(threshold,threshold,threshold),(255,255,255))
         mask = cv2.copyMakeBorder(mask,8,8,8,8,cv2.BORDER_CONSTANT,value=255)
         mask = cv2.resize(mask,None,fx=scale,fy=scale,interpolation=cv2.INTER_LINEAR)
-        data = pytesseract.image_to_data(mask,config='--psm 7',
+        data = pytesseract.image_to_data(mask,config='--psm 7',lang=lang,
                     output_type=pytesseract.Output.DICT,timeout=20)
         indices = [i for i,text in enumerate(data['text']) if text.strip()]
         if indices and min(float(data['conf'][i]) for i in indices) >= min_conf:
             yield ' '.join(data['text'][i].strip() for i in indices)
 
-def agree(image, parser, label, min_conf=65):
+def agree(image, parser, label, min_conf=65, *, min_readings=2, passes=STANDARD_PASSES):
     accepted=[]
-    for text in readings(image,min_conf):
+    for text in readings(image,min_conf,passes=passes):
         try: accepted.append(parser(text))
         except (ValueError, OCRFailure): pass
     if len(set(accepted))>1:raise OCRFailure('Conflicting accepted readings for '+label)
-    if len(accepted)<2:raise OCRFailure('Could not confidently read '+label)
+    if len(accepted)<min_readings:raise OCRFailure('Could not confidently read '+label)
     return accepted[0]
 
 def money_readings(image,min_conf=65):
@@ -92,11 +116,22 @@ def extract_player_panel(image):
     results=[]
     for x,y,w,h,_ in sorted(headers,key=lambda r:r[4],reverse=True)[:4]:
         title=image.crop((x+int(w*.18),y+int(h*.04),x+int(w*.86),y+int(h*.65)))
-        if not any(SequenceMatcher(None,clean(t),'playerstats').ratio()>=.9 for t in readings(title)):
-            continue
+        if not any(title_matches(t) for t in readings(title, min_conf=0)):
+            from image_scan import installed_label_models
+            if not any(title_matches(t) for lang in installed_label_models()
+                       for t in readings(title, min_conf=0, lang=lang)):
+                continue
         name_image=image.crop((x+int(w*.18),y+int(h*.66),x+int(w*.86),y+h-2))
-        try:name=agree(name_image,username,'Player Stats username')
-        except OCRFailure:name=None
+        try:
+            name = agree(name_image, username, 'Player Stats username')
+        except OCRFailure:
+            # Try an intermediate brightness threshold and require three agreeing reads.
+            try:
+                name = agree(name_image, username, 'Player Stats username',
+                             min_conf=45, min_readings=3,
+                             passes=STANDARD_PASSES + ((120, 2),))
+            except OCRFailure:
+                name = None
         rows=[r for r in components if .75*w<=r[2]<=1.05*w and .45*h<=r[3]<=1.4*h
               and x-w*.05<=r[0] and r[0]+r[2]<=x+w*1.18
               and y+h<r[1]<y+h*7 and .015<r[4]/(r[2]*r[3])<.35]
@@ -122,7 +157,7 @@ def extract_player_panel(image):
                 if key not in conflicts:result[key]=value
             except OCRFailure as error:
                 result['_warnings'].append(str(error))
-        if not any(key in result for key in ALIASES):
+        if not name and not any(key in result for key in ALIASES):
             raise OCRFailure('Could not confidently read any Player Stats values')
         if not result['_warnings']:result.pop('_warnings')
         results.append(result)

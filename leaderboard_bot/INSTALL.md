@@ -9,7 +9,7 @@ Use this guide for a new installation or the [update procedure](#updating-an-exi
 3. Under OAuth2 → URL Generator, select `bot` and `applications.commands`. Grant View Channels, Read Message History, Send Messages, Embed Links and Attach Files. Open the generated URL to invite the bot to your server. For automatic pins, grant Pin Messages if available, or pin its messages manually. Administrator permission is unnecessary.
 4. Choose an existing submissions text channel and leaderboard text channel, conventionally #leaderboard-submissions and #leaderboard. Use this as the /submit instruction/command channel; players send images in DMs. Old channel uploads remain supported. You may deny ordinary Send Messages/Attach Files while allowing View Channel and Use Application Commands to keep it clean. Optionally restrict leaderboard posting to the bot. Check channel permission overrides.
 5. For audit messages, choose an existing private text channel and give the bot View Channel, Send Messages, Embed Links and Attach Files. Give intended moderators View Channel and Read Message History; deny @everyone View Channel if appropriate. The bot does not create or secure channels for you.
-6. Enable Discord Settings → Advanced → Developer Mode. Copy the server ID from the server icon, each channel ID from its channel, and optionally a moderator role ID from Server Settings → Roles. Use numeric IDs, not names.
+6. Once the bot is running, use **/leaderboard-setup** in the intended server. You need **Manage Server**. Choose the submissions and leaderboard channels from the pickers. You can also choose a private audit channel and up to five moderator roles. A member with any selected role can moderate. Set the individual stat options to choose which boards to publish. Unspecified board options keep their current settings. Moderators can later toggle one category with **/leaderboard-boards**. Run the command again to update the settings.
 
 The bot appears offline until the Python program starts.
 
@@ -31,9 +31,6 @@ For an existing installation, edit the current `.env`; do not replace it with th
 
 ```dotenv
 DISCORD_TOKEN=your_private_bot_token
-GUILD_ID=your_server_id
-SUBMISSIONS_CHANNEL_ID=your_submissions_channel_id
-LEADERBOARD_CHANNEL_ID=your_leaderboard_channel_id
 DATABASE_PATH=data/leaderboard.sqlite3
 ADMIN_ROLE_ID=0
 AUDIT_CHANNEL_ID=0
@@ -54,7 +51,7 @@ HISTORY_LOOKBACK_HOURS=72
 | `HISTORY_LOOKBACK_HOURS` | Startup retry window; default 72, 0 disables, maximum 720 |
 | `TESSERACT_CMD` | Optional path to OCR executable, normally needed only on Windows |
 
-Replace placeholder words with actual values. Keep the two optional IDs at 0 until configured. Never use the @everyone role as the admin role. Negative IDs, nonnumeric IDs or an out-of-range history setting prevent startup. Environment variables set by a host/service take precedence over values in `.env` because the bot uses python-dotenv's default behavior. Restart after configuration changes.
+Set the bot token, then select the server channels and role using **/leaderboard-setup**. Existing installations can continue using their environment IDs until an admin saves setup in Discord. Saved Discord setup takes precedence and survives restarts. Each bot installation uses one server and one database. Never use the @everyone role as the admin role. Negative IDs, nonnumeric IDs or an out-of-range history setting prevent startup. Environment variables set by a host/service take precedence over values in `.env` because the bot uses python-dotenv's default behavior. Restart after changing host settings in .env. Changes made through **/leaderboard-setup** apply immediately.
 
 In nano, save with Ctrl+O, Enter, then Ctrl+X. Upload only `.env.example` to GitHub. Keep `.env`, `.venv/` and `data/` local; `.gitignore` excludes them from Git, but manual web uploads can bypass that protection. Reset an exposed token immediately; deleting its file does not remove Git history.
 
@@ -456,3 +453,24 @@ This package includes automatic failed-DM review. Failed accepted submissions wi
 Complete reads contain all four core stats (packs, money, coins, shiny cards) with no recognition warnings; playtime is optional. Partial reads contain at least one stat but have missing core fields or recognition warnings. Failed reads contain no recognized stats. A zero score counts as recognized.
 
 The bot reuses and renames the existing success and failure threads, preserving their historical messages, and creates a separate Partial reads thread when needed. Historical partial entries in the former combined failure thread stay there. New results and screenshot copies go to the matching thread. No new settings or permissions are required beyond the previous thread update.
+
+## Private operator audit mirror
+
+Invite the same bot application to the operator Discord server. Create a private text channel for OCR audits and restrict its audience with Discord permissions. Grant the bot View Channel, Read Message History, Send Messages, Embed Links, Attach Files, Create Public Threads, and Send Messages in Threads there.
+
+Set `OPERATOR_AUDIT_GUILD_ID` and `OPERATOR_AUDIT_CHANNEL_ID` in the hosting instance's environment and restart. In the leaderboard server, a member with Manage Server can run `/leaderboard-setup` with `mirror_audit: True` to authorize copies. This includes audit records already in the database, plus screenshots still in the spool and within Discord's attachment limit. The local audit destination is independent.
+
+The destination channel contains sibling threads named **Server Name Failed Reads**, **Server Name Partial Reads**, **Server Name Success Reads**, and **Server Name Audit Events**. Threads are created as records arrive. Set `mirror_audit: False` to stop future copies. Posts already sent are managed in the operator server.
+
+## OCR language models
+
+Player message language is independent of screenshot OCR. To enable all tested screenshot languages on Debian or Ubuntu, install the Tesseract language packages and restart the bot:
+
+```sh
+sudo apt-get install tesseract-ocr-eng tesseract-ocr-ara tesseract-ocr-chi-sim tesseract-ocr-chi-tra \
+  tesseract-ocr-deu tesseract-ocr-fra tesseract-ocr-ind tesseract-ocr-ita tesseract-ocr-jpn \
+  tesseract-ocr-kor tesseract-ocr-pol tesseract-ocr-por tesseract-ocr-rus tesseract-ocr-spa tesseract-ocr-tha
+tesseract --list-langs
+```
+
+Run the install command without `sudo` if already root. On Windows, install the corresponding Tesseract language data in the installation's tessdata directory.

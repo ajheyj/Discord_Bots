@@ -36,8 +36,73 @@ class Store:
         self.db.executescript("""CREATE TABLE IF NOT EXISTS submission_results(
             message TEXT PRIMARY KEY,user TEXT NOT NULL,url TEXT NOT NULL,time TEXT NOT NULL,
             payload TEXT NOT NULL,delivered_message TEXT,dm_status TEXT);
+            CREATE TABLE IF NOT EXISTS player_languages(
+                user TEXT PRIMARY KEY,discord_locale TEXT NOT NULL,override TEXT);
+            CREATE TABLE IF NOT EXISTS guild_setup(
+                singleton INTEGER PRIMARY KEY CHECK(singleton=1), guild_id INTEGER NOT NULL,
+                submissions_id INTEGER NOT NULL, board_id INTEGER NOT NULL,
+                audit_id INTEGER NOT NULL, role_id INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS operator_audit_consent(enabled INTEGER PRIMARY KEY CHECK(enabled=1));
+            CREATE TABLE IF NOT EXISTS operator_audit_delivery(
+                channel TEXT NOT NULL, kind TEXT NOT NULL, event TEXT NOT NULL, payload TEXT NOT NULL,
+                PRIMARY KEY(channel,kind,event));
+            CREATE TABLE IF NOT EXISTS operator_audit_threads(
+                channel TEXT NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, thread TEXT NOT NULL,
+                PRIMARY KEY(channel,source,kind));
+            CREATE TABLE IF NOT EXISTS additional_moderators(role_id INTEGER PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS disabled_boards(category TEXT PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS leaderboard_opt_out(user TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS dm_sessions(user TEXT PRIMARY KEY,expires REAL NOT NULL);""")
         self.db.commit()
+
+    def guild_setup(self):
+        return self.db.execute(
+            'SELECT guild_id, submissions_id, board_id, audit_id, role_id FROM guild_setup WHERE singleton=1'
+        ).fetchone()
+
+    def save_guild_setup(self, guild_id, submissions_id, board_id, audit_id, role_id, *, additional_roles=(), board_modes=None, mirror_audit=None):
+        with self.db:
+            result = self.db.execute("""INSERT INTO guild_setup VALUES (1, ?, ?, ?, ?, ?)
+                ON CONFLICT(singleton) DO UPDATE SET submissions_id=excluded.submissions_id,
+                board_id=excluded.board_id, audit_id=excluded.audit_id, role_id=excluded.role_id
+                WHERE guild_setup.guild_id=excluded.guild_id""",
+                (guild_id, submissions_id, board_id, audit_id, role_id))
+
+            if not result.rowcount:
+                raise ValueError('This database belongs to another server.')
+            self.db.execute('DELETE FROM additional_moderators')
+            self.db.executemany('INSERT INTO additional_moderators VALUES(?)', ((role,) for role in additional_roles))
+            self._set_board_modes(board_modes or {})
+            if mirror_audit is not None:
+                if mirror_audit:
+                    self.db.execute('INSERT OR IGNORE INTO operator_audit_consent VALUES(1)')
+                else:
+                    self.db.execute('DELETE FROM operator_audit_consent')
+
+    def operator_audit_enabled(self):
+        return self.db.execute('SELECT 1 FROM operator_audit_consent').fetchone() is not None
+
+    def moderator_roles(self, primary_role=0):
+        roles = {row[0] for row in self.db.execute('SELECT role_id FROM additional_moderators')}
+        if primary_role:
+            roles.add(primary_role)
+        return roles
+
+    def disabled_boards(self):
+        return {row[0] for row in self.db.execute('SELECT category FROM disabled_boards')}
+
+    def set_board_modes(self, modes):
+        with self.db:
+            self._set_board_modes(modes)
+
+    def _set_board_modes(self, modes):
+        for key, enabled in modes.items():
+            if key not in STAT_KEYS:
+                raise ValueError('Unknown leaderboard category.')
+            if enabled:
+                self.db.execute('DELETE FROM disabled_boards WHERE category=?', (key,))
+            else:
+                self.db.execute('INSERT OR IGNORE INTO disabled_boards VALUES(?)', (key,))
 
     def seen(self,message):
         return self.db.execute('SELECT 1 FROM audit WHERE message=? AND status="ok"',(str(message),)).fetchone() is not None
@@ -87,8 +152,20 @@ class Store:
     def ranked(self,key):
         if key not in STAT_KEYS:raise ValueError(key)
         rows=self.db.execute('SELECT s.user,COALESCE(p.epic_name,s.name),s.'+key+
-            ' FROM scores s LEFT JOIN player_profiles p ON p.user=s.user WHERE s.'+key+' IS NOT NULL').fetchall()
+            ' FROM scores s LEFT JOIN player_profiles p ON p.user=s.user WHERE s.'+key+' IS NOT NULL'
+            ' AND NOT EXISTS (SELECT 1 FROM leaderboard_opt_out o WHERE o.user=s.user)').fetchall()
         return sorted([(u,n,int(v)) for u,n,v in rows],key=lambda row:(-row[2],int(row[0])))
+
+    def leaderboard_hidden(self, user):
+        return self.db.execute('SELECT 1 FROM leaderboard_opt_out WHERE user=?',
+                               (str(user),)).fetchone() is not None
+
+    def set_leaderboard_hidden(self, user, hidden):
+        with self.db:
+            if hidden:
+                self.db.execute('INSERT OR IGNORE INTO leaderboard_opt_out(user) VALUES(?)', (str(user),))
+            else:
+                self.db.execute('DELETE FROM leaderboard_opt_out WHERE user=?', (str(user),))
 
     def identity(self,user):
         row=self.db.execute('SELECT epic_name FROM player_profiles WHERE user=?',(str(user),)).fetchone()

@@ -3,7 +3,7 @@ import logging
 import discord
 
 KEY='instructions'
-def guide_embed():
+def guide_embed(*, operator_mirror=False):
     embed=discord.Embed(title='How to use the leaderboard',color=0x3498DB,
         description='1. Run **/submit** in this server. Only you see the command reply.\n'
         '2. Check your DMs from this bot and send **one or two screenshots of your own stats** per message (PNG, JPG or WebP; up to 15 MB each). '
@@ -12,12 +12,14 @@ def guide_embed():
         '4. Use **/submission-result** for your latest result, **/rank** for your standings or **/leaderboard** to browse rankings privately.')
     embed.add_field(name='Capture the stats',value='Open Player Stats, include your username and visible values. Send a second scrolled view for playtime. Direct screenshots work best; avoid blur, glare and tilted monitor photos.',inline=False)
     embed.add_field(name='Partial reads and identity',value='Each confidently read stat saves independently. Unreadable/off-screen fields stay unchanged and lifetime bests never decrease. Your Discord account owns your scores, so an Epic name change does not create a second entry.',inline=False)
-    embed.add_field(name='Privacy and help',value='Public boards show your name and scores. The bot operator and authorized moderator audit-channel viewers may see screenshots and submission results. Allow server DMs if /submit cannot reach you. Ask a moderator about incorrect scores or privacy requests. '
+    embed.add_field(name='Privacy and help',value='Public boards show your name and scores. Use **/leaderboard-privacy** to opt out or rejoin at any time. The bot operator and authorized moderator audit-channel viewers may see screenshots and submission results. Allow server DMs if /submit cannot reach you. Ask a moderator about incorrect scores or privacy requests. '
         '[Privacy](https://github.com/ajheyj/Discord_Bots/blob/main/PRIVACY.md) · [Terms](https://github.com/ajheyj/Discord_Bots/blob/main/TERMS.md)',inline=False)
+    if operator_mirror:
+        embed.add_field(name='Operator audit copies', value='The bot operator receives copies of audit results and available screenshots in a separate private Discord server.', inline=False)
     return embed
 
 async def ensure_guide(bot,store,channel,categories):
-    embed=guide_embed();message=None
+    embed=guide_embed(operator_mirror=bool(getattr(bot, 'operator_audit_channel_id', 0) and store.operator_audit_enabled()));message=None
     mid=store.board(KEY)
     if mid:
         try:message=await channel.fetch_message(mid)

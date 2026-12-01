@@ -4,7 +4,7 @@ import re
 from decimal import Decimal, localcontext
 import discord
 from discord import app_commands
-from ocr import SUFFIXES, playtime_seconds
+from ocr import INPUT_SUFFIXES, SUFFIXES, playtime_seconds
 from store import STAT_KEYS
 
 
@@ -21,34 +21,44 @@ def parse_score(category, text):
     # Strict comma grouping; no exponent notation or silently discarded decimals.
     match = re.fullmatch(r'(\$?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?([A-Za-z]*)', text)
     if match is None:
-        raise ValueError('Use a nonnegative number, such as 4619 or $26.7Qa.')
+        raise ValueError('Use a nonnegative number, such as 4619 or $26.7Q.')
     currency, integer, fraction, suffix = match.groups()
     if category != 'money' and (currency or fraction or suffix):
         raise ValueError('Counts and playtime seconds must be whole numbers without suffixes.')
-    if suffix not in SUFFIXES:
-        raise ValueError('Supported suffixes: K, M, B, T, Qa, Qi (case-sensitive).')
+    if suffix not in INPUT_SUFFIXES:
+        allowed = ', '.join(filter(None, SUFFIXES))
+        raise ValueError(f'Supported suffixes: {allowed} (case-sensitive). Qa is also accepted.')
     with localcontext() as context:
         context.prec = 100
-        value = Decimal(integer.replace(',', '') + (fraction or '')) * 10**SUFFIXES[suffix]
+        value = Decimal(integer.replace(',', '') + (fraction or '')) * 10**INPUT_SUFFIXES[suffix]
         if value != value.to_integral_value() or not 0 <= value < 10**60:
             raise ValueError('Score must resolve to a whole number below 10^60.')
         return int(value)
 
 
+def check_moderator(interaction, guild_id, role_ids):
+    if interaction.guild_id != guild_id:
+        raise app_commands.CheckFailure('Use this command in the configured server.')
+    if isinstance(role_ids, int):
+        role_ids = {role_ids} if role_ids else set()
+    if role_ids:
+        member_roles = {role.id for role in getattr(interaction.user, 'roles', ())}
+        if not (role_ids - {guild_id}) & member_roles:
+            raise app_commands.CheckFailure('You need one of the configured leaderboard moderator roles.')
+    elif not interaction.permissions.manage_guild:
+        raise app_commands.MissingPermissions(['manage_guild'])
+
+
 def register_admin(bot, store, guild_id, categories, display, role_id=0, audit_channel=None, queue_status=None):
     async def authorized(interaction):
-        if interaction.guild_id != guild_id:
-            raise app_commands.CheckFailure('Use this command in the configured server.')
-        if role_id:
-            if role_id == guild_id or not any(role.id == role_id for role in getattr(interaction.user, 'roles', ())):
-                raise app_commands.CheckFailure('You need the configured leaderboard moderator role.')
-        elif not interaction.permissions.manage_guild:
-            raise app_commands.MissingPermissions(['manage_guild'])
+        active_guild = guild_id() if callable(guild_id) else guild_id
+        active_roles = role_id() if callable(role_id) else role_id
+        check_moderator(interaction, active_guild, active_roles)
         return True
 
     async def refresh(interaction, summary):
         # The database save is already committed; retry failed audit delivery separately.
-        if audit_channel is not None:
+        if audit_channel is not None and getattr(audit_channel, 'channel_id', True):
             try:
                 await audit_channel.flush()
                 if store.pending_admin_audits(1):
@@ -69,7 +79,7 @@ def register_admin(bot, store, guild_id, categories, display, role_id=0, audit_c
     @app_commands.check(authorized)
     @app_commands.choices(category=[app_commands.Choice(name=title, value=key) for key,(title,_) in categories.items()])
     @app_commands.describe(player='Player whose recorded score needs correction', category='Statistic to change',
-                           value='Exact count or money such as $26.7Qa', reason='Why this score needs correction')
+                           value='Exact count or money such as $26.7Q', reason='Why this score needs correction')
     async def admin_set(interaction: discord.Interaction, player: discord.User, category: str,
                         value: app_commands.Range[str, 1, 80], reason: app_commands.Range[str, 1, 300]):
         try:
@@ -117,7 +127,7 @@ def register_admin(bot, store, guild_id, categories, display, role_id=0, audit_c
         if isinstance(error, app_commands.MissingPermissions):
             text = 'You need Manage Server permission to use this command.'
         elif isinstance(error, app_commands.CheckFailure):
-            text = 'You need the configured leaderboard moderator role in this server.' if role_id else 'Use this command in the configured server with Manage Server permission.'
+            text = str(error)
         else:
             logging.error('Admin command failed', exc_info=(type(error), error, error.__traceback__))
             text = 'The command encountered an error. Check /rank before retrying; the change may already be saved. Ask the maintainer to check the logs.'
