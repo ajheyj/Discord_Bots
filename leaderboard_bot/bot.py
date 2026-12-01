@@ -56,7 +56,7 @@ class Bot(discord.Client):
             await self.sync_guild_commands(GUILD)
         else:
             await self.tree.sync()
-        if GUILD and SUB and BOARD:
+        if GUILD and BOARD:
             self.start_leaderboard()
 
     async def sync_guild_commands(self, guild_id):
@@ -76,7 +76,7 @@ class Bot(discord.Client):
             else: await msg.add_reaction(emoji)
         except discord.HTTPException: logging.warning('Reaction failed for message %s',msg.id)
     async def on_message(self,msg):
-        if not (GUILD and SUB and BOARD):
+        if not (GUILD and BOARD):
             return
         if not msg.author.bot and msg.guild is None and msg.attachments and not self.submissions.eligible(msg):
             await self.submissions.private_notice(msg,'Run /submit in the leaderboard server to open a 24-hour private upload session, then send your screenshots here.')
@@ -156,7 +156,7 @@ class Bot(discord.Client):
 bot=Bot()
 from dm_submissions import register_submissions
 from player_language import interaction_language, translate
-register_submissions(bot,DB,lambda: GUILD if SUB and BOARD else 0)
+register_submissions(bot,DB,lambda: GUILD if BOARD else 0)
 @bot.tree.command(name='leaderboard-privacy', description='Leave or rejoin the leaderboard')
 @app_commands.guild_only()
 @app_commands.choices(action=[
@@ -165,7 +165,7 @@ register_submissions(bot,DB,lambda: GUILD if SUB and BOARD else 0)
 ])
 async def leaderboard_privacy(interaction: discord.Interaction, action: str):
     locale = interaction_language(DB, interaction)
-    if interaction.guild_id != GUILD or not (SUB and BOARD):
+    if interaction.guild_id != GUILD or not BOARD:
         await interaction.response.send_message(translate(locale, 'server'), ephemeral=True)
         return
     await interaction.response.defer(ephemeral=True)
@@ -185,7 +185,7 @@ async def leaderboard_privacy(interaction: discord.Interaction, action: str):
 @app_commands.guild_only()
 async def rank(interaction:discord.Interaction):
     locale = interaction_language(DB, interaction)
-    if interaction.guild_id != GUILD or not (SUB and BOARD):
+    if interaction.guild_id != GUILD or not BOARD:
         await interaction.response.send_message(translate(locale, 'server'), ephemeral=True)
         return
     if DB.leaderboard_hidden(interaction.user.id):
@@ -209,7 +209,7 @@ async def rank(interaction:discord.Interaction):
 @app_commands.guild_only()
 async def leaderboard(interaction:discord.Interaction,category:str='packs',page:app_commands.Range[int,1,100000]=1):
     locale = interaction_language(DB, interaction)
-    if interaction.guild_id != GUILD or not (SUB and BOARD):
+    if interaction.guild_id != GUILD or not BOARD:
         await interaction.response.send_message(translate(locale, 'server'), ephemeral=True)
         return
     if category in DB.disabled_boards():
@@ -221,14 +221,14 @@ async def leaderboard(interaction:discord.Interaction,category:str='packs',page:
 audit_log=AuditChannel(bot, DB, GUILD, AUDIT_CHANNEL, META, display, announce_updates=True)
 operator_audit = AuditChannel(bot, DB, GUILD, OPERATOR_CHANNEL, META, display,
                               announce_updates=True, operator_guild_id=OPERATOR_GUILD)
-register_admin(bot, DB, lambda: GUILD if SUB and BOARD else 0, META, display, role_id=lambda: DB.moderator_roles(ADMIN_ROLE),
+register_admin(bot, DB, lambda: GUILD if BOARD else 0, META, display, role_id=lambda: DB.moderator_roles(ADMIN_ROLE),
                audit_channel=audit_log,queue_status=bot.submissions.pipeline.status)
 
 @bot.tree.command(name='leaderboard-setup', description='Choose the channels and optional moderator role for this server')
 @app_commands.guild_only()
 @app_commands.default_permissions(manage_guild=True)
 @app_commands.describe(
-    submissions='Text channel for leaderboard screenshots',
+    submissions='Optional screenshot channel. Leave blank to accept screenshots only by DM.',
     leaderboard_channel='Text channel for the public leaderboard and submission guide',
     audit='Private moderator text channel for audit logs. Omit to disable.',
     moderator='First role allowed to moderate scores and boards',
@@ -241,8 +241,8 @@ register_admin(bot, DB, lambda: GUILD if SUB and BOARD else 0, META, display, ro
 )
 async def leaderboard_setup(
     interaction: discord.Interaction,
-    submissions: discord.TextChannel,
     leaderboard_channel: discord.TextChannel,
+    submissions: discord.TextChannel | None = None,
     audit: discord.TextChannel | None = None,
     moderator: discord.Role | None = None,
     moderator_2: discord.Role | None = None,
@@ -262,7 +262,7 @@ async def leaderboard_setup(
     if mirror_audit and (not OPERATOR_CHANNEL or OPERATOR_GUILD == guild.id):
         await interaction.response.send_message('The operator must first configure a private audit channel in a separate server.', ephemeral=True)
         return
-    channels = [submissions, leaderboard_channel] + ([audit] if audit else [])
+    channels = [channel for channel in (submissions, leaderboard_channel, audit) if channel is not None]
     if (any(channel.guild.id != guild.id for channel in channels)
             or len({channel.id for channel in channels}) != len(channels)):
         await interaction.response.send_message('Choose distinct text channels in this server.', ephemeral=True)
@@ -278,9 +278,10 @@ async def leaderboard_setup(
         await interaction.response.send_message('Choose an audit channel that @everyone cannot view. It may contain player screenshots.', ephemeral=True)
         return
     requirements = [
-        (submissions, ('view_channel', 'read_message_history')),
         (leaderboard_channel, ('view_channel', 'read_message_history', 'send_messages', 'embed_links')),
     ]
+    if submissions is not None:
+        requirements.append((submissions, ('view_channel', 'read_message_history')))
     if audit:
         requirements.append((audit, ('view_channel', 'read_message_history', 'send_messages', 'embed_links',
                                      'attach_files', 'create_public_threads', 'send_messages_in_threads')))
@@ -296,7 +297,7 @@ async def leaderboard_setup(
         if GUILD and GUILD != guild.id:
             await interaction.followup.send('This bot instance is already configured for another server.', ephemeral=True)
             return
-        already_running = bool(GUILD and SUB and BOARD)
+        already_running = bool(GUILD and BOARD)
         old_submissions = SUB
         moved_board = BOARD and BOARD != leaderboard_channel.id
         async with bot.lock, audit_log.lock, operator_audit.lock:
@@ -321,7 +322,7 @@ async def leaderboard_setup(
                     bot.mark_scores_changed()
                     await interaction.followup.send('I could not update the old leaderboard messages. Restore my access to that channel and retry.', ephemeral=True)
                     return
-            GUILD, SUB, BOARD = guild.id, submissions.id, leaderboard_channel.id
+            GUILD, SUB, BOARD = guild.id, submissions.id if submissions else 0, leaderboard_channel.id
             AUDIT_CHANNEL = audit.id if audit else 0
             role_ids = sorted({role.id for role in selected_roles} or
                               (set() if clear_moderators else DB.moderator_roles(ADMIN_ROLE)))
@@ -353,7 +354,7 @@ async def leaderboard_setup(
         moderators = ', '.join(f'<@&{role}>' for role in role_ids) or 'members with Manage Server'
         disabled = DB.disabled_boards()
         published = ', '.join(title for key, (title, _) in META.items() if key not in disabled) or 'none'
-        summary = (f'Setup saved. Submissions: {submissions.mention}. Leaderboard: {leaderboard_channel.mention}. '
+        summary = (f'Setup saved. Submissions: {submissions.mention if submissions else "DM only via /submit"}. Leaderboard: {leaderboard_channel.mention}. '
                    f'Audit: {audit.mention if audit else "off"}. '
                    f'Moderators: {moderators}. Published boards: {published}. '
                    f'Operator audit copies: {"on" if OPERATOR_CHANNEL and DB.operator_audit_enabled() else "off"}.')
@@ -370,7 +371,7 @@ async def leaderboard_setup(
 @app_commands.choices(category=[app_commands.Choice(name=title, value=key) for key, (title, _) in META.items()])
 async def leaderboard_boards(interaction: discord.Interaction, category: str, enabled: bool):
     try:
-        check_moderator(interaction, GUILD if SUB and BOARD else 0, DB.moderator_roles(ADMIN_ROLE))
+        check_moderator(interaction, GUILD if BOARD else 0, DB.moderator_roles(ADMIN_ROLE))
     except app_commands.CheckFailure as error:
         await interaction.response.send_message(str(error), ephemeral=True)
         return

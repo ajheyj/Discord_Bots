@@ -7,9 +7,9 @@ Use this guide for a new installation or the [update procedure](#updating-an-exi
 1. Open the [Discord Developer Portal](https://discord.com/developers/applications), sign in, choose New Application, name it and create it.
 2. Under Bot, enable **Message Content Intent** and save. This is needed to receive normal message attachments; large/verified applications may require approval. Generate/reset its token and keep it private for `.env` below. Each independently hosted copy should have its own application/token; players using your hosted bot need no token.
 3. Under OAuth2 → URL Generator, select `bot` and `applications.commands`. Grant View Channels, Read Message History, Send Messages, Embed Links and Attach Files. Open the generated URL to invite the bot to your server. For automatic pins, grant Pin Messages if available, or pin its messages manually. Administrator permission is unnecessary.
-4. Choose an existing submissions text channel and leaderboard text channel, conventionally #leaderboard-submissions and #leaderboard. Use this as the /submit instruction/command channel; players send images in DMs. Old channel uploads remain supported. You may deny ordinary Send Messages/Attach Files while allowing View Channel and Use Application Commands to keep it clean. Optionally restrict leaderboard posting to the bot. Check channel permission overrides.
+4. Choose a leaderboard text channel, conventionally #leaderboard. A submissions text channel is optional. Players can run /submit in the server and send images by DM. Direct channel uploads are accepted only when a submissions channel is configured. You may deny ordinary Send Messages/Attach Files while allowing View Channel and Use Application Commands to keep it clean. Optionally restrict leaderboard posting to the bot. Check channel permission overrides.
 5. For audit messages, choose an existing private text channel and give the bot View Channel, Send Messages, Embed Links and Attach Files. Give intended moderators View Channel and Read Message History; deny @everyone View Channel if appropriate. The bot does not create or secure channels for you.
-6. Once the bot is running, use **/leaderboard-setup** in the intended server. You need **Manage Server**. Choose the submissions and leaderboard channels from the pickers. You can also choose a private audit channel and up to five moderator roles. A member with any selected role can moderate. Set the individual stat options to choose which boards to publish. Unspecified board options keep their current settings. Moderators can later toggle one category with **/leaderboard-boards**. Run the command again to update the settings.
+6. Once the bot is running, use **/leaderboard-setup** in the intended server. You need **Manage Server**. Choose the required leaderboard channel from the picker. Leave submissions blank for DM-only intake, including when switching an existing installation to DM-only. You can also choose a private audit channel and up to five moderator roles. A member with any selected role can moderate. Set the individual stat options to choose which boards to publish. Unspecified board options keep their current settings. Moderators can later toggle one category with **/leaderboard-boards**. Run the command again to update the settings.
 
 The bot appears offline until the Python program starts.
 
@@ -43,7 +43,7 @@ HISTORY_LOOKBACK_HOURS=72
 |---|---|
 | `DISCORD_TOKEN` | Private bot token; never commit/share it |
 | `GUILD_ID` | Server ID; all channels and the role must belong to this server |
-| `SUBMISSIONS_CHANNEL_ID` | Text channel to watch and scan on startup |
+| `SUBMISSIONS_CHANNEL_ID` | Optional text channel to watch and scan on startup. Omit or use 0 for DM-only |
 | `LEADERBOARD_CHANNEL_ID` | Text channel for the five Top 10 messages |
 | `DATABASE_PATH` | SQLite file; default is relative to the bot working directory |
 | `ADMIN_ROLE_ID` | Optional exact moderator role; 0/blank/unset uses Manage Server permission |

@@ -4,6 +4,10 @@ A Discord bot that reads Fortnite Stats screenshots using local Tesseract OCR an
 
 Start with [INSTALL.md](INSTALL.md) for Discord setup, Windows/Linux/Proxmox/Docker installation, configuration, updates, backups and troubleshooting. Copy [SCREENSHOT_GUIDE.md](SCREENSHOT_GUIDE.md) into Discord and pin it for players. [ROADMAP.md](ROADMAP.md) holds future improvements; [TEST_RESULTS.md](TEST_RESULTS.md) records validation and limitations.
 
+## Discord setup
+
+Run **/leaderboard-setup** in a text channel with **Manage Server** permission. Select the required leaderboard channel. Leave **submissions** blank for DM-only intake, or select a text channel to also accept screenshot uploads there. Re-running setup with **submissions** blank switches an existing installation to DM-only. See [INSTALL.md](INSTALL.md#discord-application-and-channels) for moderator roles and audit options.
+
 ## Player workflow
 
 Run **/submit** in the server. Its reply is visible only to you, and the bot DMs upload instructions. Send one or two PNG, JPG, JPEG or WebP screenshots per DM message, up to 15 MB each. The session lasts 24 hours; run /submit again to reopen it. Allow DMs from the server first. The bot privately acknowledges accepted jobs and DMs a before/after summary when finished. **/submission-result** privately retrieves your latest completed result if DMs become blocked.

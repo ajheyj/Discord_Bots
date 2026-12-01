@@ -55,7 +55,7 @@ class SubmissionReplay:
             import time
             session=self.store.db.execute('SELECT expires FROM dm_sessions WHERE user=?',(str(msg.author.id),)).fetchone()
             return bool(session and session[0]>(msg.created_at.timestamp() if replay else time.time()))
-        return msg.guild.id==self.guild_id and msg.channel.id==self.channel_id
+        return bool(self.channel_id and msg.guild.id==self.guild_id and msg.channel.id==self.channel_id)
 
     async def enqueue(self,msg,replay=False):
         from durable_jobs import QueueRejected
@@ -113,6 +113,8 @@ class SubmissionReplay:
             with self.store.db:self.store.db.execute('UPDATE submission_results SET dm_status=? WHERE message=?',(status,str(msg.id)))
 
     async def scan(self,start,end):
+        if not self.channel_id:
+            return 0
         channel=await self.pipeline.source_channel()
         scanned=queued=0
         async for msg in channel.history(limit=None,after=start,before=end,oldest_first=True):
