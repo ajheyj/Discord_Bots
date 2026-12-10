@@ -1,3 +1,4 @@
+
 """Durable delivery of admin edit logs to a configured Discord text channel."""
 import asyncio
 import json
@@ -5,11 +6,10 @@ from datetime import datetime
 import discord
 
 # Update this version and its notes together for each release.
-RELEASE_VERSION = '2026-11-30.2'
+RELEASE_VERSION = '2026-12-09.1'
 RELEASE_NOTES = (
-    'Improves multilingual stat recognition, large currency values, and recovery from angled monitor photos.',
-    'Adds localized upload and retake instructions, language preferences, and leaderboard opt-out.',
-    'Adds Discord-based setup, multiple moderator roles, selectable stat boards, and optional operator audit copies.',
+    'Improves Total Playtime recognition with additional OCR passes when needed, while retaining confidence and agreement checks.',
+    'Visible stats can still be saved independently when other values are missing or unreadable.',
 )
 
 class AuditChannel:
