@@ -305,3 +305,24 @@ for catalog, message in zip(CATALOG.values(), (
     'تُنسخ نتائج التدقيق ولقطات الشاشة المتاحة أيضًا إلى الخادم الخاص لمشغّل البوت.',
 ), strict=True):
     catalog['operator_audit_notice'] = message
+
+for catalog, (attachment_help, failed_image) in zip(CATALOG.values(), (
+    ('Click **+** beside the DM message box (or drag your saved image into the chat). Choose the image file, then press Enter or tap Send. Attach one or two PNG, JPG or WebP images per message, up to 15 MB each. If your session has expired, run /submit again.', 'One of your images could not be read. Please resend it.'),
+    ('Klicke neben dem DM-Eingabefeld auf **+** (oder ziehe das gespeicherte Bild in den Chat). Wähle die Datei und drücke Enter oder Senden. Sende ein oder zwei PNG-, JPG- oder WebP-Bilder pro Nachricht, je bis 15 MB. Bei abgelaufener Sitzung erneut /submit ausführen.', 'Eines deiner Bilder konnte nicht gelesen werden. Bitte sende es erneut.'),
+    ('Clique sur **+** près de la zone de saisie du DM (ou glisse ton image dans le chat). Choisis le fichier, puis appuie sur Entrée ou Envoyer. Envoie une ou deux images PNG, JPG ou WebP par message, de 15 Mo max chacune. Si la session a expiré, relance /submit.', 'Une de tes images n’a pas pu être lue. Renvoie-la.'),
+    ('Pulsa **+** junto al cuadro del DM (o arrastra la imagen al chat). Elige el archivo y pulsa Intro o Enviar. Adjunta una o dos imágenes PNG, JPG o WebP por mensaje, de hasta 15 MB cada una. Si la sesión caducó, usa /submit de nuevo.', 'Una de tus imágenes no se pudo leer. Vuelve a enviarla.'),
+    ('Pulsa **+** junto al cuadro del DM (o arrastra la imagen al chat). Elige el archivo y presiona Enter o Enviar. Adjunta una o dos imágenes PNG, JPG o WebP por mensaje, de hasta 15 MB cada una. Si venció la sesión, usa /submit otra vez.', 'No se pudo leer una de tus imágenes. Envíala otra vez.'),
+    ('Clique em **+** ao lado do campo da DM (ou arraste a imagem para o chat). Escolha o arquivo e pressione Enter ou Enviar. Envie uma ou duas imagens PNG, JPG ou WebP por mensagem, até 15 MB cada. Se a sessão expirou, use /submit novamente.', 'Não foi possível ler uma das suas imagens. Envie-a novamente.'),
+    ('Premi **+** accanto al campo della chat privata (o trascina la foto nella chat). Scegli il file e premi Invio o Invia. Allega una o due immagini PNG, JPG o WebP per messaggio, fino a 15 MB ciascuna. Se la sessione è scaduta, usa di nuovo /submit.', 'Non è stato possibile leggere una delle tue immagini. Inviala di nuovo.'),
+    ('Kliknij **+** obok pola wiadomości prywatnej (lub przeciągnij obraz do czatu). Wybierz plik i naciśnij Enter lub Wyślij. Dołącz jeden lub dwa obrazy PNG, JPG lub WebP na wiadomość, do 15 MB każdy. Po wygaśnięciu sesji użyj ponownie /submit.', 'Nie udało się odczytać jednego z obrazów. Wyślij go ponownie.'),
+    ('Нажмите **+** рядом с полем личного сообщения (или перетащите изображение в чат). Выберите файл и нажмите Enter или Отправить. Прикрепите одно или два изображения PNG, JPG или WebP до 15 МБ каждое. Если сеанс истёк, снова используйте /submit.', 'Не удалось прочитать одно из изображений. Отправьте его повторно.'),
+    ('Klik **+** di samping kotak DM (atau seret gambar ke obrolan). Pilih file, lalu tekan Enter atau Kirim. Lampirkan satu atau dua gambar PNG, JPG atau WebP per pesan, maksimal 15 MB tiap gambar. Jika sesi berakhir, jalankan /submit lagi.', 'Salah satu gambarmu tidak dapat dibaca. Kirim ulang gambar tersebut.'),
+    ('DMの入力欄横の **+** を押すか、保存した画像をチャットにドラッグしてください。ファイルを選び、Enterキーまたは送信を押します。PNG・JPG・WebP画像を1メッセージにつき1〜2枚、各15 MBまで添付できます。期限切れの場合は再度 /submit を実行してください。', '画像の1枚を読み取れませんでした。再送してください。'),
+    ('DM 입력란 옆 **+** 를 누르거나 저장한 이미지를 채팅에 끌어다 놓으세요. 파일을 선택한 후 Enter 또는 보내기를 누르세요. 메시지당 PNG, JPG, WebP 이미지 1~2장, 각각 최대 15MB를 첨부하세요. 세션이 만료되면 /submit을 다시 실행하세요.', '이미지 한 장을 읽지 못했습니다. 다시 보내 주세요.'),
+    ('กด **+** ข้างช่องพิมพ์ DM (หรือลากรูปมาในแชต) เลือกไฟล์แล้วกด Enter หรือส่ง แนบรูป PNG, JPG หรือ WebP ครั้งละ 1–2 รูป รูปละไม่เกิน 15 MB หากเซสชันหมดอายุให้ใช้ /submit อีกครั้ง', 'อ่านภาพหนึ่งไม่ได้ โปรดส่งภาพนั้นอีกครั้ง'),
+    ('点击私信输入框旁的 **+**（或将图片拖入聊天），选择文件后按 Enter 或发送。每条消息附加 1–2 张 PNG、JPG 或 WebP 图片，每张最多 15 MB。会话过期后请重新运行 /submit。', '有一张图片无法读取，请重新发送。'),
+    ('點擊私訊輸入欄旁的 **+**（或將圖片拖入聊天），選擇檔案後按 Enter 或傳送。每則訊息附加 1–2 張 PNG、JPG 或 WebP 圖片，每張最多 15 MB。工作階段過期後請重新執行 /submit。', '有一張圖片無法讀取，請重新傳送。'),
+    ('اضغط على **+** بجانب خانة الرسائل الخاصة (أو اسحب الصورة إلى المحادثة). اختر الملف ثم اضغط Enter أو إرسال. أرفق صورة أو صورتين بصيغة PNG أو JPG أو WebP لكل رسالة، بحد أقصى 15 ميغابايت لكل صورة. إذا انتهت الجلسة، استخدم /submit مجددًا.', 'تعذّرت قراءة إحدى صورك. يرجى إعادة إرسالها.'),
+), strict=True):
+    catalog['attachment_help'] = attachment_help
+    catalog['failed_image'] = failed_image

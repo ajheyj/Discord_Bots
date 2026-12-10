@@ -1,6 +1,7 @@
 """Private and moderator summaries share the same committed before/after snapshot."""
 from decimal import Decimal
 import discord
+import re
 from ocr import SUFFIXES
 from player_language import normalize, translate
 
@@ -14,8 +15,7 @@ CAPTURE_STEPS = (
     'Keep your Epic name and the numbers on the right visible. If a requested row is farther down, '
     'scroll until you can see the whole row and take a second picture.\n'
     '2. Take a screenshot using the controls below.\n'
-    '3. Use the **+** next to the message box in this DM to attach one or two images of your own stats. '
-    'If your upload session expired, run **/submit** again in the server.'
+    '3. Send the screenshot using the attachment steps below.'
 )
 
 DEVICE_STEPS = (
@@ -30,6 +30,7 @@ DEVICE_STEPS = (
 
 
 def add_capture_help(embed, locale='en'):
+    embed.add_field(name=translate(locale, 'upload'), value=translate(locale, 'attachment_help'), inline=False)
     if normalize(locale) != 'en':
         embed.add_field(name=translate(locale, 'upload'), value=translate(locale, 'capture'), inline=False)
         embed.add_field(name='Windows · PlayStation · Xbox · Switch',
@@ -55,6 +56,10 @@ def display(key,value):
         return '$0'
     return f'{value:,}'
 
+def image_failed(payload):
+    return any(re.match(r'^Image [12]:', str(note)) for note in payload.get('warnings', []))
+
+
 def localized_result(payload, url, locale):
     recognized = payload.get('recognized', {})
     saved = payload.get('after', {})
@@ -77,6 +82,9 @@ def localized_result(payload, url, locale):
         missing.append(translate(locale, 'name'))
     if missing:
         embed.add_field(name='↻', value=translate(locale, 'retry', fields=', '.join(missing)), inline=False)
+    if image_failed(payload):
+        embed.add_field(name='↻', value=translate(locale, 'failed_image'), inline=False)
+    if missing or image_failed(payload) or payload.get('error'):
         add_capture_help(embed, locale)
     if url:
         embed.add_field(name=translate(locale, 'upload'), value=f'[↗]({url})', inline=False)
@@ -90,7 +98,7 @@ def result_embed(payload,url=None, *, for_player=True, locale='en'):
     missing = [LABELS[key] for key in REQUIRED_STATS if key not in recognized]
     if not payload.get('username'):
         missing.append('Epic name')
-    needs_retry = for_player and (error or missing)
+    needs_retry = for_player and (error or missing or image_failed(payload))
     embed=discord.Embed(title='Screenshot could not be processed' if error else 'Screenshot results',
                         color=0xE74C3C if error else 0x2ECC71)
     if for_player and error:
@@ -114,8 +122,11 @@ def result_embed(payload,url=None, *, for_player=True, locale='en'):
     warnings=payload.get('warnings',[])
     if warnings and not for_player:embed.add_field(name='Recognition notes',value='\n'.join(dict.fromkeys(str(w) for w in warnings))[:1000],inline=False)
     if needs_retry:
-        embed.add_field(name='Please send a new image', value='Show **' + ', '.join(missing) +
-                        '** clearly. You can resend just the rows listed here, with your Epic name visible.', inline=False)
+        if missing:
+            embed.add_field(name='Please send a new image', value='Show **' + ', '.join(missing) +
+                            '** clearly. You can resend just the rows listed here, with your Epic name visible.', inline=False)
+        if image_failed(payload):
+            embed.add_field(name='Image could not be read', value=translate(locale, 'failed_image'), inline=False)
         add_capture_help(embed)
     if url:embed.add_field(name='Submission',value=f'[Open your original message]({url})',inline=False)
     embed.set_footer(text='Scores belong to your Discord account. Unreadable stats stay unchanged; lifetime bests never decrease.')

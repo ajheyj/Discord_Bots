@@ -97,12 +97,15 @@ class SubmissionReplay:
         locale = stored_language(self.store, msg.author.id)
         status=None
         try:
-            if normalize(locale) == 'en':
-                await msg.author.send(text, allowed_mentions=discord.AllowedMentions.none())
-            elif result:
+            if result:
                 payload = self.store.result(msg.id)
-                await msg.author.send(embed=result_embed(payload, msg.jump_url, locale=locale),
-                                      allowed_mentions=discord.AllowedMentions.none())
+                embed = result_embed(payload, msg.jump_url, locale=locale)
+                if normalize(locale) == 'en':
+                    await msg.author.send(text, embed=embed, allowed_mentions=discord.AllowedMentions.none())
+                else:
+                    await msg.author.send(embed=embed, allowed_mentions=discord.AllowedMentions.none())
+            elif normalize(locale) == 'en':
+                await msg.author.send(text, allowed_mentions=discord.AllowedMentions.none())
             else:
                 await msg.author.send(translate(locale, 'queued'), allowed_mentions=discord.AllowedMentions.none())
             status='sent'
