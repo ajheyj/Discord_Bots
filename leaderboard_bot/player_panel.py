@@ -50,12 +50,17 @@ def readings(image,min_conf=65, *, lang=None, passes=STANDARD_PASSES):
         if indices and min(float(data['conf'][i]) for i in indices) >= min_conf:
             yield ' '.join(data['text'][i].strip() for i in indices)
 
-def agree(image, parser, label, min_conf=65, *, min_readings=2, passes=STANDARD_PASSES):
+def agree(image, parser, label, min_conf=65, *, min_readings=2, passes=STANDARD_PASSES, fallback_passes=()):
     accepted=[]
     for text in readings(image,min_conf,passes=passes):
         try: accepted.append(parser(text))
         except (ValueError, OCRFailure): pass
     if len(set(accepted))>1:raise OCRFailure('Conflicting accepted readings for '+label)
+    if len(accepted)<min_readings and fallback_passes:
+        for text in readings(image,min_conf,passes=fallback_passes):
+            try: accepted.append(parser(text))
+            except (ValueError, OCRFailure): pass
+        if len(set(accepted))>1:raise OCRFailure('Conflicting accepted readings for '+label)
     if len(accepted)<min_readings:raise OCRFailure('Could not confidently read '+label)
     return accepted[0]
 
@@ -150,7 +155,9 @@ def extract_player_panel(image):
                 key=agree(label_image,category,'visible Player Stats label',min_conf=0)
                 value_image=image.crop((vx+int(vw*.06),vy+int(vh*.1),vx+vw-int(vw*.06),vy+vh-int(vh*.1)))
                 parser=playtime_seconds if key=='playtime' else lambda text,k=key:number(text,k=='money')
-                value=agree_money(value_image) if key=='money' else agree(value_image,parser,ALIASES[key][0])
+                value=agree_money(value_image) if key=='money' else agree(
+                    value_image,parser,ALIASES[key][0],
+                    fallback_passes=((75,2),(80,2),(95,1),(105,1)) if key=='playtime' else ())
                 if key in result and result[key]!=value:
                     result.pop(key,None);conflicts.add(key)
                     raise OCRFailure('Conflicting visible '+key+' rows')
